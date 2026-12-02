@@ -5,6 +5,13 @@ import { Upload, CheckCircle, AlertCircle, FileText, Building2, CreditCard, Load
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { COLOMBIA_DEPARTMENTS, COLOMBIA_CITIES_BY_DEPT } from '@/shared/lib/colombia-data';
+import { compressImageFile } from '@/shared/lib/compress-image';
+
+// Vercel rechaza peticiones de más de ~4,5 MB (413). Todos los documentos viajan en una sola
+// petición, así que el límite aplica a la suma, con margen para los demás campos del formulario.
+const MAX_TOTAL_UPLOAD_BYTES = 4_000_000;
+const TOTAL_SIZE_MESSAGE =
+    'Los documentos pesan demasiado en total (máx. 4 MB entre todos). Las fotos se reducen solas; si adjuntaste PDF pesados, comprímelos o súbelos más livianos.';
 
 function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
@@ -78,6 +85,11 @@ export function ProviderOnboarding() {
                 setError('Debes aceptar la Política de Tratamiento de Datos Personales para continuar');
                 return;
             }
+            const totalBytes = Object.values(uploadedFiles).reduce((sum, file) => sum + (file?.size ?? 0), 0);
+            if (totalBytes > MAX_TOTAL_UPLOAD_BYTES) {
+                setError(TOTAL_SIZE_MESSAGE);
+                return;
+            }
             setStep('contact');
         } else if (step === 'contact') {
             if (!formData.contact_name || !formData.contact_email || !formData.contact_phone || !formData.billing_email) {
@@ -132,6 +144,9 @@ export function ProviderOnboarding() {
                 throw new Error('Error de red al enviar el registro. Verifica tu conexión a internet.');
             }
 
+            if (response.status === 413) {
+                throw new Error(TOTAL_SIZE_MESSAGE);
+            }
             if (!response.ok) {
                 const data = (await response.json().catch(() => ({}))) as { error?: string };
                 throw new Error(data.error || `Error del servidor (${response.status}) al procesar el registro.`);
@@ -413,7 +428,7 @@ export function ProviderOnboarding() {
                             <div className="bg-blue-50 p-4 rounded-2xl border border-blue-100 flex gap-4 items-start">
                                 <AlertCircle className="w-6 h-6 text-blue-500 flex-shrink-0" />
                                 <p className="text-sm text-blue-700 font-medium">
-                                    Por favor adjunta los documentos requeridos. Los archivos deben ser PDF, JPG o PNG (máx. 5MB cada uno).
+                                    Por favor adjunta los documentos requeridos. Los archivos deben ser PDF, JPG o PNG (máx. 4MB entre todos). Las fotos se optimizan automáticamente.
                                 </p>
                             </div>
 
@@ -558,8 +573,9 @@ interface DocumentUploadCardProps {
 function DocumentUploadCard({ id, label, icon: Icon, iconColor, required, file, onFileChange }: DocumentUploadCardProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const selectedFile = e.target.files?.[0];
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const input = e.target;
+        const selectedFile = input.files?.[0];
         if (!selectedFile) {
             onFileChange(null);
             return;
@@ -569,19 +585,20 @@ function DocumentUploadCard({ id, label, icon: Icon, iconColor, required, file, 
         const allowedTypes = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
         if (!allowedTypes.includes(selectedFile.type)) {
             alert('Solo se permiten archivos PDF, JPG o PNG');
-            e.target.value = '';
+            input.value = '';
             return;
         }
 
-        // Validar tamaño (5MB)
-        const maxSize = 5 * 1024 * 1024; // 5MB en bytes
-        if (selectedFile.size > maxSize) {
-            alert('El archivo no debe superar 5MB');
-            e.target.value = '';
+        // Las fotos del celular se reducen antes de validar el tamaño (los PDF no se tocan)
+        const file = await compressImageFile(selectedFile);
+
+        if (file.size > MAX_TOTAL_UPLOAD_BYTES) {
+            alert('El archivo es demasiado pesado (máx. 4 MB). Si es un PDF, comprímelo o súbelo más liviano.');
+            input.value = '';
             return;
         }
 
-        onFileChange(selectedFile);
+        onFileChange(file);
     };
 
     const handleClick = () => {

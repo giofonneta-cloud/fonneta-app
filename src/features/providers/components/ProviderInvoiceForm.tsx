@@ -7,6 +7,7 @@ import { providerInvoiceService } from '../services/providerInvoiceService';
 import { InvoiceType } from '../types/provider.types';
 import { Loader2, Save, Upload, FileText, DollarSign } from 'lucide-react';
 import { DEFAULT_PAYMENT_TERM_DAYS, formatLongDateES, paymentDueDateISO } from '@/shared/lib/paymentTerm';
+import { prepareUploadFile } from '@/shared/lib/compress-image';
 
 export function ProviderInvoiceForm() {
     const router = useRouter();
@@ -35,23 +36,19 @@ export function ProviderInvoiceForm() {
         plazo_pago: DEFAULT_PAYMENT_TERM_DAYS
     });
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+    // Reduce las fotos y valida el tamaño (Vercel rechaza peticiones de más de ~4,5 MB)
+    const pickFile = async (e: React.ChangeEvent<HTMLInputElement>, setFile: (file: File) => void) => {
+        const input = e.target;
+        const selected = input.files?.[0];
+        if (!selected) return;
 
-        // Validar tipo
-        if (file.type !== 'application/pdf') {
-            setError('Solo se permiten archivos PDF para la factura');
+        const prepared = await prepareUploadFile(selected);
+        if ('error' in prepared) {
+            setError(prepared.error);
+            input.value = '';
             return;
         }
-
-        // Validar tamaño (máx 10MB)
-        if (file.size > 10 * 1024 * 1024) {
-            setError('El archivo debe ser menor a 10MB');
-            return;
-        }
-
-        setPdfFile(file);
+        setFile(prepared.file);
         setError(null);
     };
 
@@ -415,10 +412,7 @@ export function ProviderInvoiceForm() {
                                 type="file"
                                 accept=".pdf"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setPdfFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setPdfFile)}
                             />
                         </div>
 
@@ -446,10 +440,7 @@ export function ProviderInvoiceForm() {
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setOrdenCompraFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setOrdenCompraFile)}
                             />
                         </div>
 
@@ -477,10 +468,7 @@ export function ProviderInvoiceForm() {
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setSeguridadSocialFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setSeguridadSocialFile)}
                             />
                         </div>
 
@@ -508,10 +496,7 @@ export function ProviderInvoiceForm() {
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setReleaseFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setReleaseFile)}
                             />
                         </div>
                     </div>

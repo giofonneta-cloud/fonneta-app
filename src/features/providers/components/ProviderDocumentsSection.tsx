@@ -5,6 +5,7 @@ import { secureDocUrl } from '@/lib/documents/documentUrl';
 import { useProviderProfile } from '../hooks/useProviderProfile';
 import { providerService } from '../services/providerService';
 import { ProviderDocument, DocumentType } from '../types/provider.types';
+import { prepareUploadFile } from '@/shared/lib/compress-image';
 import { Loader2, Upload, FileText, Eye, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
 
 const DOCUMENT_TYPES: { id: DocumentType; label: string; required: boolean }[] = [
@@ -128,12 +129,6 @@ export function ProviderDocumentsSection() {
     const handleFileUpload = async (type: DocumentType, file: File) => {
         if (!provider) return;
 
-        // Validar tamaño (máx 10MB)
-        if (file.size > 10 * 1024 * 1024) {
-            setError('El archivo debe ser menor a 10MB');
-            return;
-        }
-
         // Validar tipo
         const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
         if (!allowedTypes.includes(file.type)) {
@@ -141,11 +136,18 @@ export function ProviderDocumentsSection() {
             return;
         }
 
+        // Reduce las fotos y valida el tamaño (Vercel rechaza peticiones de más de ~4,5 MB)
+        const prepared = await prepareUploadFile(file);
+        if ('error' in prepared) {
+            setError(prepared.error);
+            return;
+        }
+
         try {
             setUploading(type);
             setError(null);
 
-            await providerService.uploadDocument(provider.id, type, file);
+            await providerService.uploadDocument(provider.id, type, prepared.file);
             await loadDocuments();
 
             setUploading(null);
@@ -316,7 +318,7 @@ export function ProviderDocumentsSection() {
                                     )}
                                 </label>
                                 <p className="text-xs text-gray-400 text-center mt-2">
-                                    PDF, PNG o JPG (máx. 10MB)
+                                    PDF, PNG o JPG (máx. 4MB)
                                 </p>
                             </div>
                         </div>
