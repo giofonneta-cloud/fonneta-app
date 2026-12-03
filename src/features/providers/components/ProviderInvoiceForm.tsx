@@ -203,7 +203,11 @@ export function ProviderInvoiceForm() {
         } catch (err: any) {
             console.error('Error al crear factura:', JSON.stringify(err, null, 2));
             const errorMessage = err.message || (typeof err === 'object' ? JSON.stringify(err) : String(err));
-            setError(`Error al registrar factura: ${errorMessage}`);
+            if (errorMessage.includes('unique_invoice_number_provider')) {
+                setError(`Ya radicaste un documento con el número "${formData.invoice_number}". Si te lo devolvieron, no lo radiques de nuevo: entra a Facturación y usa la opción de corregir sobre ese documento.`);
+            } else {
+                setError(`Error al registrar factura: ${errorMessage}`);
+            }
         } finally {
             setIsSaving(false);
         }

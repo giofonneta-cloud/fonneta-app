@@ -7,6 +7,7 @@ import { providerInvoiceService } from '../services/providerInvoiceService';
 import { ProviderInvoice, InvoiceType } from '../types/provider.types';
 import { Loader2, Save, Upload, FileText, DollarSign, AlertTriangle, MessageSquare, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { prepareUploadFile } from '@/shared/lib/compress-image';
 
 interface ProviderInvoiceEditFormProps {
     invoiceId: string;
@@ -35,9 +36,30 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
         invoice_number: '',
         invoice_type: 'cuenta_cobro' as InvoiceType,
         issue_date: '',
-        amount: '',
+        valor_neto: '',
+        iva_porcentaje: 0,
         concept: ''
     });
+
+    const valorNeto = Number(formData.valor_neto.replace(/\D/g, '')) || 0;
+    const ivaValor = valorNeto * (formData.iva_porcentaje / 100);
+    const totalConIva = valorNeto + ivaValor;
+
+    // Reduce las fotos y valida el tamaño (Vercel rechaza peticiones de más de ~4,5 MB)
+    const pickFile = async (e: React.ChangeEvent<HTMLInputElement>, setFile: (file: File) => void) => {
+        const input = e.target;
+        const selected = input.files?.[0];
+        if (!selected) return;
+
+        const prepared = await prepareUploadFile(selected);
+        if ('error' in prepared) {
+            setError(prepared.error);
+            input.value = '';
+            return;
+        }
+        setFile(prepared.file);
+        setError(null);
+    };
 
     // Cargar datos de la factura
     useEffect(() => {
@@ -61,7 +83,8 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                 invoice_number: data.invoice_number,
                 invoice_type: data.invoice_type,
                 issue_date: data.issue_date,
-                amount: `$ ${data.amount.toLocaleString('es-CO')}`,
+                valor_neto: `$ ${Number(data.valor_neto ?? data.amount).toLocaleString('es-CO')}`,
+                iva_porcentaje: Number(data.iva_porcentaje ?? 0),
                 concept: data.concept
             });
         } catch (err: unknown) {
@@ -81,16 +104,12 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
         }
 
         // Validaciones
-        if (!formData.invoice_number || !formData.amount || !formData.concept) {
+        if (!formData.invoice_number || !formData.valor_neto || !formData.concept) {
             setError('Por favor completa todos los campos obligatorios');
             return;
         }
 
-        // Limpiar formato de moneda
-        const rawAmount = formData.amount.replace(/\D/g, '');
-        const amount = parseFloat(rawAmount);
-
-        if (isNaN(amount) || amount <= 0) {
+        if (valorNeto <= 0) {
             setError('El monto debe ser un número válido mayor a 0');
             return;
         }
@@ -110,7 +129,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                     provider.id,
                     `${formData.invoice_number}_factura_v2`,
                     pdfFile,
-                    amount
+                    totalConIva
                 );
             }
 
@@ -119,7 +138,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                     provider.id,
                     `${formData.invoice_number}_orden_compra_v2`,
                     ordenCompraFile,
-                    amount
+                    totalConIva
                 );
             }
 
@@ -128,7 +147,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                     provider.id,
                     `${formData.invoice_number}_seguridad_social_v2`,
                     seguridadSocialFile,
-                    amount
+                    totalConIva
                 );
             }
 
@@ -137,7 +156,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                     provider.id,
                     `${formData.invoice_number}_release_v2`,
                     releaseFile,
-                    amount
+                    totalConIva
                 );
             }
 
@@ -146,7 +165,12 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                 invoice_number: formData.invoice_number,
                 invoice_type: formData.invoice_type,
                 issue_date: formData.issue_date,
-                amount,
+                // Todos los valores juntos: el gasto se crea con valor_neto y total_con_iva
+                amount: totalConIva,
+                valor_neto: valorNeto,
+                iva_porcentaje: formData.iva_porcentaje,
+                iva_valor: ivaValor,
+                total_con_iva: totalConIva,
                 concept: formData.concept,
                 document_url: documentUrl,
                 orden_compra_url: ordenCompraUrl,
@@ -299,19 +323,31 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                         </div>
                         <div>
                             <label className="text-sm font-bold text-gray-700 block mb-2">
-                                Monto (COP) *
+                                Valor Neto (antes de IVA) *
                             </label>
                             <input
                                 type="text"
                                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-medium"
-                                value={formData.amount}
+                                value={formData.valor_neto}
                                 onChange={(e) => {
                                     const val = e.target.value.replace(/\D/g, '');
                                     const formatted = val ? `$ ${parseInt(val).toLocaleString('es-CO')}` : '';
-                                    setFormData({ ...formData, amount: formatted });
+                                    setFormData({ ...formData, valor_neto: formatted });
                                 }}
                                 required
                             />
+                            <label className="mt-3 flex items-center gap-2 text-sm font-medium text-gray-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    className="w-4 h-4 rounded text-blue-600"
+                                    checked={formData.iva_porcentaje > 0}
+                                    onChange={(e) => setFormData({ ...formData, iva_porcentaje: e.target.checked ? 19 : 0 })}
+                                />
+                                Aplicar IVA ({formData.iva_porcentaje || 19}%)
+                            </label>
+                            <p className="mt-2 text-sm font-bold text-blue-600">
+                                Total a cobrar: $ {totalConIva.toLocaleString('es-CO')}
+                            </p>
                         </div>
                         <div>
                             <label className="text-sm font-bold text-gray-700 block mb-2">
@@ -377,10 +413,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                                 type="file"
                                 accept=".pdf"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setPdfFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setPdfFile)}
                             />
                         </div>
 
@@ -410,10 +443,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setOrdenCompraFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setOrdenCompraFile)}
                             />
                         </div>
 
@@ -443,10 +473,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setSeguridadSocialFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setSeguridadSocialFile)}
                             />
                         </div>
 
@@ -476,10 +503,7 @@ export function ProviderInvoiceEditForm({ invoiceId }: ProviderInvoiceEditFormPr
                                 type="file"
                                 accept=".pdf,.png,.jpg,.jpeg"
                                 className="hidden"
-                                onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) setReleaseFile(file);
-                                }}
+                                onChange={(e) => pickFile(e, setReleaseFile)}
                             />
                         </div>
                     </div>
