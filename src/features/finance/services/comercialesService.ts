@@ -6,6 +6,8 @@ export interface Comercial {
     email?: string;
     telefono?: string;
     porcentaje_comision_default: number;
+    /** false = liquida sobre el 100 % del valor antes de IVA (excepción por antigüedad) */
+    aplica_prevision_renta: boolean;
     is_active: boolean;
     notas?: string;
     created_at: string;
@@ -60,6 +62,7 @@ export const comercialesService = {
                 email: input.email || null,
                 telefono: input.telefono || null,
                 porcentaje_comision_default: input.porcentaje_comision_default ?? 10,
+                aplica_prevision_renta: input.aplica_prevision_renta ?? true,
                 is_active: input.is_active ?? true,
                 notas: input.notas || null,
             })

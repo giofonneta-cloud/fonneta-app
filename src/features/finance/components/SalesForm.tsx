@@ -21,6 +21,7 @@ import { Provider } from '@/features/providers/types/provider.types';
 import { projectService } from '@/features/projects/services/projectService';
 import { Project } from '@/features/projects/types/project.types';
 import { Venta } from '../types/sales-expenses.types';
+import { calculateCommission, keepsStoredCommission, PREVISION_RENTA_PCT } from '../lib/commission';
 import { useParametros } from '@/features/admin/hooks/useParametros';
 
 const salesFormSchema = z.object({
@@ -131,7 +132,20 @@ export function SalesForm({ onSuccess, onCancel, initialProjectId, initialClient
 
     const ivaValor = valorNeto * (ivaPorcentaje / 100);
     const totalConIva = valorNeto + ivaValor;
-    const valorComision = valorNeto * (porcentajeComision / 100);
+    const comercialId = form.watch('comercial_id') || '';
+    const comercialSeleccionado = comerciales.find(c => c.id === comercialId)
+        ?? (initialData?.comercial?.id === comercialId ? initialData?.comercial : undefined);
+    const aplicaPrevision = comercialSeleccionado?.aplica_prevision_renta !== false;
+    // Una comisión pagada queda congelada; una pendiente solo se vuelve a liquidar si
+    // cambian el valor, el % o el comercial.
+    const comisionPagada = !!initialData?.comision_pagada;
+    const conservaComision = !!initialData && keepsStoredCommission(initialData, {
+        valorAntesIva: valorNeto,
+        porcentaje: porcentajeComision,
+        comercialId,
+    });
+    const liquidacion = calculateCommission(valorNeto, porcentajeComision, aplicaPrevision);
+    const valorComision = conservaComision ? Number(initialData?.valor_comision) || 0 : liquidacion.comision;
 
     const fechaFactura = form.watch('fecha_factura');
     const plazoDias = Number(form.watch('plazo_pago_dias')) || 0;
@@ -213,9 +227,22 @@ export function SalesForm({ onSuccess, onCancel, initialProjectId, initialClient
                     ...payload,
                     iva_valor: ivaVal,
                     total_con_iva: payload.valor_venta_neto + ivaVal,
-                    valor_comision: (payload.porcentaje_comision ?? 0) > 0
-                        ? payload.valor_venta_neto * ((payload.porcentaje_comision ?? 0) / 100)
-                        : 0,
+                    ...(keepsStoredCommission(initialData, {
+                        valorAntesIva: payload.valor_venta_neto,
+                        porcentaje: payload.porcentaje_comision ?? 0,
+                        comercialId: values.comercial_id,
+                    })
+                        ? {
+                            porcentaje_comision: initialData.porcentaje_comision,
+                            valor_comision: initialData.valor_comision,
+                        }
+                        : {
+                            valor_comision: await salesService.liquidateCommission(
+                                payload.valor_venta_neto,
+                                payload.porcentaje_comision ?? 0,
+                                values.comercial_id || undefined
+                            ),
+                        }),
                 } as any);
                 alert("Venta actualizada exitosamente");
             } else {
@@ -612,6 +639,7 @@ export function SalesForm({ onSuccess, onCancel, initialProjectId, initialClient
                                                     type="checkbox"
                                                     checked={field.value}
                                                     onChange={field.onChange}
+                                                    disabled={comisionPagada}
                                                     className="w-5 h-5 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
                                                 />
                                             </FormControl>
@@ -676,7 +704,7 @@ export function SalesForm({ onSuccess, onCancel, initialProjectId, initialClient
                                                 <FormItem>
                                                     <FormLabel className="text-xs font-bold text-slate-500">% Comisión</FormLabel>
                                                     <FormControl>
-                                                        <Input {...field} type="number" className="bg-white font-bold text-orange-600" />
+                                                        <Input {...field} type="number" disabled={comisionPagada} className="bg-white font-bold text-orange-600" />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -687,7 +715,22 @@ export function SalesForm({ onSuccess, onCancel, initialProjectId, initialClient
                                             <p className="text-2xl font-black text-slate-800 tracking-tighter">
                                                 {valorComision.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })}
                                             </p>
-                                            <p className="text-[10px] text-slate-400 font-medium">Calculado sobre el valor neto sin IVA</p>
+                                            {conservaComision ? (
+                                                <p className="text-[10px] text-amber-600 font-medium">
+                                                    {comisionPagada
+                                                        ? 'Comisión ya pagada: se conserva el valor liquidado. Para recalcularla, reviértela primero en la pestaña Comisiones.'
+                                                        : 'Se conserva la comisión ya liquidada. Solo se recalcula si cambias el valor, el % o el comercial.'}
+                                                </p>
+                                            ) : !aplicaPrevision ? (
+                                                <p className="text-[10px] text-slate-400 font-medium">
+                                                    {porcentajeComision}% sobre el valor antes de IVA. A este comercial no se le descuenta la previsión de renta.
+                                                </p>
+                                            ) : (
+                                                <p className="text-[10px] text-slate-400 font-medium">
+                                                    {porcentajeComision}% sobre base de {liquidacion.base.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })}
+                                                    {' '}(antes de IVA menos {PREVISION_RENTA_PCT}% de previsión de renta: {liquidacion.previsionRenta.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 })})
+                                                </p>
+                                            )}
                                         </div>
                                     </>
                                 )}

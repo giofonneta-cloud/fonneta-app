@@ -8,9 +8,10 @@ import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Search, AlertCircle, CheckCircle2, Clock, X, BadgeCheck } from 'lucide-react';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { effectiveCommissionBase } from '../lib/commission';
 
-// [col]: Comercial | Factura | Cliente | Proyecto | Valor Venta | % Com. | Valor Comisión | Estado Venta | Comisión | Acción
-const INITIAL_WIDTHS = [150, 110, 160, 150, 130, 80, 140, 110, 120, 120];
+// [col]: Comercial | Factura | Cliente | Proyecto | Valor Venta | Base Comisión | % Com. | Valor Comisión | Estado Venta | Comisión | Acción
+const INITIAL_WIDTHS = [150, 110, 160, 150, 130, 130, 80, 140, 110, 120, 120];
 
 const fmt = (n: number) =>
     n.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
@@ -233,7 +234,7 @@ export function CommissionsList({ period, selectedProjects, selectedCostCenters,
                     </colgroup>
                     <thead className="text-[10px] text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
                         <tr>
-                            {(['Comercial', 'Factura', 'Cliente', 'Proyecto', 'Valor Venta', '% Com.', 'Valor Comisión', 'Estado Venta', 'Comisión', 'Acción'] as const).map((label, i) => (
+                            {(['Comercial', 'Factura', 'Cliente', 'Proyecto', 'Valor Venta', 'Base Comisión', '% Com.', 'Valor Comisión', 'Estado Venta', 'Comisión', 'Acción'] as const).map((label, i) => (
                                 <th
                                     key={i}
                                     className="px-4 py-3 font-black tracking-widest relative select-none overflow-hidden"
@@ -252,7 +253,7 @@ export function CommissionsList({ period, selectedProjects, selectedCostCenters,
                         {loading ? (
                             Array.from({ length: 5 }).map((_, i) => (
                                 <tr key={i}>
-                                    {Array.from({ length: 10 }).map((__, j) => (
+                                    {Array.from({ length: 11 }).map((__, j) => (
                                         <td key={j} className="px-4 py-4">
                                             <div className="h-3 bg-slate-100 rounded animate-pulse w-full" />
                                         </td>
@@ -261,7 +262,7 @@ export function CommissionsList({ period, selectedProjects, selectedCostCenters,
                             ))
                         ) : filtered.length === 0 ? (
                             <tr>
-                                <td colSpan={10} className="py-16 text-center">
+                                <td colSpan={11} className="py-16 text-center">
                                     <AlertCircle className="w-8 h-8 text-slate-200 mx-auto mb-2" />
                                     <p className="text-sm text-slate-400 font-medium">
                                         {q ? 'Sin resultados para tu búsqueda' : 'No hay comisiones generadas'}
@@ -301,6 +302,11 @@ export function CommissionsList({ period, selectedProjects, selectedCostCenters,
                                     </td>
                                     <td className="px-4 py-3.5 text-right font-mono text-slate-600 text-xs overflow-hidden">
                                         <span className="block truncate">{fmt(Number(sale.valor_venta_neto) || 0)}</span>
+                                    </td>
+                                    <td className="px-4 py-3.5 text-right font-mono text-slate-600 text-xs overflow-hidden">
+                                        <span className="block truncate">
+                                            {fmt(effectiveCommissionBase(Number(sale.valor_comision) || 0, Number(sale.porcentaje_comision) || 0))}
+                                        </span>
                                     </td>
                                     <td className="px-4 py-3.5 text-center font-mono text-slate-500 text-xs overflow-hidden">
                                         <span className="block truncate">{Number(sale.porcentaje_comision) || 0}%</span>

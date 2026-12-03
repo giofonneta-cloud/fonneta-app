@@ -1,5 +1,7 @@
 import { supabase } from '@/shared/lib/supabase';
 import { Venta, PaymentStatus, Retencion } from '../types/sales-expenses.types';
+import { calculateCommission } from '../lib/commission';
+import { comercialesService } from './comercialesService';
 
 export const salesService = {
     async getAllSales() {
@@ -54,9 +56,11 @@ export const salesService = {
         const ivaPorcentaje = input.iva_porcentaje ?? 19;
         const ivaValor = input.valor_venta_neto * (ivaPorcentaje / 100);
         const totalConIva = input.valor_venta_neto + ivaValor;
-        const valorComision = input.porcentaje_comision
-            ? input.valor_venta_neto * (input.porcentaje_comision / 100)
-            : 0;
+        const valorComision = await this.liquidateCommission(
+            input.valor_venta_neto,
+            input.porcentaje_comision ?? 0,
+            input.comercial_id
+        );
 
         const payload = {
             proyecto_id: input.proyecto_id,
@@ -98,6 +102,18 @@ export const salesService = {
 
         console.log("✅ Venta creada:", data);
         return data as Venta;
+    },
+
+    /**
+     * Valor de la comisión según la regla vigente. La excepción de previsión de renta
+     * se lee del comercial en la BD, no de lo que tenga cargado la pantalla.
+     */
+    async liquidateCommission(valorAntesIva: number, porcentaje: number, comercialId?: string): Promise<number> {
+        if (!porcentaje) return 0;
+        const aplicaPrevision = comercialId
+            ? (await comercialesService.getComercialById(comercialId)).aplica_prevision_renta !== false
+            : true;
+        return calculateCommission(valorAntesIva, porcentaje, aplicaPrevision).comision;
     },
 
     /**
