@@ -108,7 +108,8 @@ export function FinanceReportCenter({ period, selectedProjects, selectedCostCent
                     if (!isInPeriod(e.fecha_radicado || e.created_at, period)) return false;
                     const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
                     const matchesEstado = !selectedEstado || selectedEstado.length === 0 || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
-                    return matchesCostCenter && matchesEstado;
+                    const inProject = !selectedProjects?.length || selectedProjects.includes(e.proyecto_nombre ?? '');
+                    return inProject && matchesCostCenter && matchesEstado;
                 });
 
                 const income = fs.reduce((a, s) => a + (Number(s.valor_venta_neto) || 0), 0);
@@ -163,9 +164,10 @@ export function FinanceReportCenter({ period, selectedProjects, selectedCostCent
             if (!isInPeriod(e.fecha_radicado || e.created_at, period)) return false;
             const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
             const matchesEstado = !selectedEstado || selectedEstado.length === 0 || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
-            return matchesCostCenter && matchesEstado;
+            const inProject = !selectedProjects?.length || selectedProjects.includes(e.proyecto_nombre ?? '');
+            return inProject && matchesCostCenter && matchesEstado;
         });
-    }, [allExpenses, period, selectedCostCenters, selectedEstado]);
+    }, [allExpenses, period, selectedProjects, selectedCostCenters, selectedEstado]);
 
     // Para Cartera (CXC) y Obligaciones (CXP): mismo campo de fecha que usan las pestañas de detalle
     // (fecha_cobro_estimada / fecha_limite_pago), para que los totales coincidan exactamente.
@@ -186,9 +188,10 @@ export function FinanceReportCenter({ period, selectedProjects, selectedCostCent
             if (!isInPeriod(e.fecha_limite_pago || e.created_at, period)) return false;
             const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
             const matchesEstado = !selectedEstado || selectedEstado.length === 0 || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
-            return matchesCostCenter && matchesEstado;
+            const inProject = !selectedProjects?.length || selectedProjects.includes(e.proyecto_nombre ?? '');
+            return inProject && matchesCostCenter && matchesEstado;
         });
-    }, [allExpenses, period, selectedCostCenters, selectedEstado]);
+    }, [allExpenses, period, selectedProjects, selectedCostCenters, selectedEstado]);
 
     return (
         <div className="space-y-6">

@@ -36,6 +36,7 @@ import {
 import { Venta } from '@/features/finance/types/sales-expenses.types';
 import { GastoExtendido } from '@/features/finance/types/sales-expenses.types';
 import type { PurchaseOrder } from '@/features/finance/types/purchase-order.types';
+import { matchesProject, projectFilterOptions } from '@/features/finance/lib/filters';
 
 type View = 'dashboard' | 'sales-form' | 'expense-form' | 'oc-form';
 type Tab = 'resumen' | 'ventas' | 'gastos' | 'cxc' | 'cxp' | 'oc' | 'comisiones' | 'tarifario';
@@ -148,16 +149,11 @@ export default function FinancePage() {
         loadGoalAmount();
     }, []);
 
-    const projectNames = useMemo(() =>
-        [...new Set([
-            ...allSales.map(s => s.proyecto?.name).filter(Boolean),
-            ...allExpenses.map(e => {
-                if (e.proyecto_id && allSales.some(s => s.proyecto_id === e.proyecto_id)) {
-                    return allSales.find(s => s.proyecto_id === e.proyecto_id)?.proyecto?.name;
-                }
-                return undefined;
-            }).filter(Boolean),
-        ])].sort() as string[],
+    const projectNames = useMemo(
+        () => projectFilterOptions(
+            allSales.map(s => s.proyecto?.name),
+            allExpenses.map(e => e.proyecto_nombre),
+        ),
         [allSales, allExpenses],
     );
 
@@ -185,18 +181,18 @@ export default function FinancePage() {
     const kpisCalculated = useMemo((): KpiData[] => {
         const fs = allSales.filter(s => {
             const matchesPeriod = isInPeriod(s.fecha_factura || s.created_at, period);
-            const matchesProject = !selectedProjects.length || selectedProjects.includes(s.proyecto?.name ?? '');
+            const inProject = matchesProject(s.proyecto?.name, selectedProjects);
             const matchesCostCenter = !selectedCostCenters.length || selectedCostCenters.includes(s.cost_center ?? '');
             const matchesEstado = !selectedEstado.length || selectedEstado.some(e => s.estado_pago === e.toLowerCase().replace(/ /g, '_'));
             const matchesComercial = !selectedComerciales.length || selectedComerciales.includes(s.comercial?.nombre ?? '');
             const isNotCreditNote = !s.nota_credito;
-            return matchesPeriod && matchesProject && matchesCostCenter && matchesEstado && matchesComercial && isNotCreditNote;
+            return matchesPeriod && inProject && matchesCostCenter && matchesEstado && matchesComercial && isNotCreditNote;
         });
         const fe = allExpenses.filter(e => {
             const matchesPeriod = isInPeriod(e.fecha_radicado || e.created_at, period);
             const matchesCostCenter = !selectedCostCenters.length || selectedCostCenters.includes(e.cost_center ?? '');
-            const matchesEstado = !selectedEstado.length || selectedEstado.includes(e.estado_pago);
-            return matchesPeriod && matchesCostCenter && matchesEstado;
+            const matchesEstado = !selectedEstado.length || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
+            return matchesPeriod && matchesProject(e.proyecto_nombre, selectedProjects) && matchesCostCenter && matchesEstado;
         });
 
         const income = fs.reduce((a, s) => a + (Number(s.valor_venta_neto) || 0), 0);

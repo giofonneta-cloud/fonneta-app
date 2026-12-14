@@ -1,11 +1,11 @@
 import { supabase } from '@/shared/lib/supabase';
+import { DEFAULT_PAYMENT_TERM_DAYS } from '@/shared/lib/paymentTerm';
 import {
     ProviderInvoice,
     CreateInvoiceInput,
     UpdateInvoiceInput,
     InvoiceStatus
 } from '../types/provider.types';
-import { DEFAULT_PAYMENT_TERM_DAYS, paymentDueDateISO, toBogotaDateISO } from '@/shared/lib/paymentTerm';
 
 export const providerInvoiceService = {
     /**
@@ -204,56 +204,8 @@ export const providerInvoiceService = {
           }
         }
 
-        // 2.5. Si se marca como pagado y tiene gasto vinculado, propagar el pago al Gasto
-        if (status === 'pagado' && updatedInvoice.expense_id) {
-            try {
-                const { expensesService } = await import('@/features/finance/services/expensesService');
-
-                await expensesService.updateGasto(updatedInvoice.expense_id, {
-                    estado_pago: 'pagado',
-                    fecha_pago_real: updateData.payment_date ?? undefined,
-                });
-            } catch (gastoError) {
-                console.error('Error propagando pago al gasto vinculado:', gastoError);
-                // No bloqueamos el update de la factura, pero logueamos el error
-            }
-        }
-
-        // 2. Si se aprueba y NO tiene gasto vinculado, crear el Gasto
-        if (status === 'aprobado' && !updatedInvoice.expense_id && updatedInvoice.project_id) {
-            try {
-                const { expensesService } = await import('@/features/finance/services/expensesService');
-                
-                const gasto = await expensesService.createGasto({
-                    proyecto_id: updatedInvoice.project_id,
-                    proveedor_id: updatedInvoice.provider_id,
-                    valor_neto: updatedInvoice.valor_neto,
-                    iva_porcentaje: updatedInvoice.iva_porcentaje,
-                    iva_valor: updatedInvoice.iva_valor,
-                    total_con_iva: updatedInvoice.total_con_iva,
-                    categoria: updatedInvoice.categoria || 'pendiente',
-                    numero_factura_proveedor: updatedInvoice.invoice_number,
-                    factura_url: updatedInvoice.document_url || undefined,
-                    fecha_radicado: toBogotaDateISO(updatedInvoice.created_at),
-                    // Fonneta paga a 30 días contados desde la radicación en el sistema
-                    fecha_limite_pago: paymentDueDateISO(updatedInvoice.created_at, updatedInvoice.plazo_pago || DEFAULT_PAYMENT_TERM_DAYS),
-                    estado_pago: 'pendiente',
-                    cost_center: updatedInvoice.cost_center || null,
-                    observaciones: `[AUTO] Generado desde Radicado ${updatedInvoice.radicado_number}. ${updatedInvoice.admin_notes || ''}`
-                } as any);
-
-                if (gasto?.id) {
-                    await supabase
-                        .from('provider_invoices')
-                        .update({ expense_id: gasto.id })
-                        .eq('id', id);
-                }
-            } catch (gastoError) {
-                console.error('Error creando gasto automático:', gastoError);
-                // No bloqueamos el update de la factura, pero logueamos el error
-            }
-        }
-
+        // El gasto se crea y se marca como pagado en la base de datos
+        // (trigger zz_provider_invoice_sync_gasto), no desde el navegador.
         return updatedInvoice;
     },
 

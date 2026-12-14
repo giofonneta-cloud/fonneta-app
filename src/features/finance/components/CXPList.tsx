@@ -8,6 +8,7 @@ import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { CheckCircle2, X, MessageSquare, MessageSquarePlus, Search } from 'lucide-react';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { matchesProject } from '../lib/filters';
 
 // [col]: Factura Prov. | Proveedor | C. Costo | Categoría | OC | Radicado | Valor Neto | Total+IVA | Límite Pago | Vencimiento | Seguimiento | Acción
 const INITIAL_WIDTHS = [140, 200, 120, 120, 100, 130, 120, 120, 120, 120, 90, 90];
@@ -95,10 +96,10 @@ export function CXPList({ period, selectedProjects, selectedCostCenters, selecte
                 const pending = data
                     .filter(e => {
                         const matchesPeriod = e.estado_pago !== 'pagado' && isInPeriod(e.fecha_limite_pago, period);
-                        const matchesProject = !selectedProjects || selectedProjects.length === 0 || !e.proyecto_id || true; // TODO: implement project filtering when proyecto is available
+                        const inProject = matchesProject(e.proyecto_nombre, selectedProjects);
                         const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
                         const matchesEstado = !selectedEstado || selectedEstado.length === 0 || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
-                        return matchesPeriod && matchesProject && matchesCostCenter && matchesEstado;
+                        return matchesPeriod && inProject && matchesCostCenter && matchesEstado;
                     })
                     .sort((a, b) => {
                         const da = getDaysUntil(a.fecha_limite_pago) ?? 9999;

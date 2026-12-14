@@ -98,6 +98,12 @@ export function AdminInvoicesView() {
     const handleUpdateStatus = async () => {
         if (!selectedInvoice) return;
 
+        // Sin proyecto no se genera el gasto en Finanzas
+        if ((updateData.status === 'aprobado' || updateData.status === 'pagado') && !updateData.project_id) {
+            alert('Selecciona el proyecto antes de aprobar o marcar como pagada: sin proyecto la factura no aparece en Gastos.');
+            return;
+        }
+
         setIsUpdating(true);
         try {
             await providerInvoiceService.updateInvoiceStatus(

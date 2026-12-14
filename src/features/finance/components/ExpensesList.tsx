@@ -8,6 +8,7 @@ import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { Search, AlertCircle, Pencil } from 'lucide-react';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { matchesProject } from '../lib/filters';
 
 const fmt = (n: number) =>
     n.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
@@ -83,10 +84,10 @@ export function ExpensesList({ period, selectedProjects, selectedCostCenters, se
             (e.codigo_oc ?? '').toLowerCase().includes(q) ||
             (e.proveedor_nombre ?? '').toLowerCase().includes(q);
         const matchesPeriod = isInPeriod(e.fecha_radicado || e.created_at, period);
-        const matchesProject = !selectedProjects || selectedProjects.length === 0 || !e.proyecto_id || true; // TODO: implement project filtering when proyecto is available
+        const inProject = matchesProject(e.proyecto_nombre, selectedProjects);
         const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
         const matchesEstado = !selectedEstado || selectedEstado.length === 0 || selectedEstado.some(es => e.estado_pago === es.toLowerCase().replace(/ /g, '_'));
-        return matchesSearch && matchesPeriod && matchesProject && matchesCostCenter && matchesEstado;
+        return matchesSearch && matchesPeriod && inProject && matchesCostCenter && matchesEstado;
     });
 
     const headers = [

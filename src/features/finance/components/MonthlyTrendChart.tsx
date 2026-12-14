@@ -121,7 +121,8 @@ export function MonthlyTrendChart({ period, selectedProjects, selectedCostCenter
           .filter(e => {
             const matchesPeriod = !period || isInPeriod(e.fecha_radicado || e.created_at, period);
             const matchesCostCenter = !selectedCostCenters || selectedCostCenters.length === 0 || selectedCostCenters.includes(e.cost_center ?? '');
-            return matchesPeriod && matchesCostCenter;
+            const inProject = !selectedProjects?.length || selectedProjects.includes(e.proyecto_nombre ?? '');
+            return matchesPeriod && inProject && matchesCostCenter;
           })
           .forEach(e => {
             const dateStr = e.fecha_radicado || e.created_at;
