@@ -16,6 +16,11 @@ export interface EmailOptions {
   attachments?: EmailAttachment[];
 }
 
+// Texto libre escrito por usuarios: no debe interpretarse como HTML dentro del correo.
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 export class EmailService {
   private transporter;
   private fromEmail: string;
@@ -741,10 +746,9 @@ Cel: +57 311 2487439`;
    * `tipo` ajusta el tono: próximo a vencer, vence hoy, o vencida.
    */
   async sendCxcPaymentReminder(params: {
-    recipientEmail: string;
+    recipientEmail: string | string[];
     recipientName: string;
     invoiceNumber: string;
-    projectName?: string;
     descripcion?: string;
     numeroOc?: string;
     saldo: number;
@@ -755,7 +759,7 @@ Cel: +57 311 2487439`;
     diasRelativos: number;
     ccEmail?: string;
   }): Promise<void> {
-    const { recipientEmail, recipientName, invoiceNumber, projectName, descripcion, numeroOc, saldo, fechaCobro, tipo, diasRelativos, ccEmail } = params;
+    const { recipientEmail, recipientName, invoiceNumber, descripcion, numeroOc, saldo, fechaCobro, tipo, diasRelativos, ccEmail } = params;
     const SOPORTE_EMAIL = 'administrativo@fonneta.com';
     const SOPORTE_TEL = '+57 311 248 7439';
 
@@ -793,8 +797,7 @@ Cel: +57 311 2487439`;
         <div style="background-color: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid ${headingColor};">
           <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Factura: <strong>${invoiceNumber}</strong></p>
           ${numeroOc ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Orden de compra: <strong>${numeroOc}</strong></p>` : ''}
-          ${projectName ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Proyecto: <strong>${projectName}</strong></p>` : ''}
-          ${descripcion ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Descripción: <strong>${descripcion}</strong></p>` : ''}
+          ${descripcion ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Descripción: <strong>${escapeHtml(descripcion)}</strong></p>` : ''}
           <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Fecha de pago: <strong>${fechaLegible}</strong></p>
           <p style="margin: 0; font-size: 16px; font-weight: bold; color: ${headingColor};">Saldo pendiente: ${fmtMoney}</p>
         </div>
@@ -823,7 +826,7 @@ Estimado(a) ${recipientName},
 ${introText}
 
 Factura: ${invoiceNumber}
-${numeroOc ? `Orden de compra: ${numeroOc}\n` : ''}${projectName ? `Proyecto: ${projectName}\n` : ''}${descripcion ? `Descripción: ${descripcion}\n` : ''}Fecha de pago: ${fechaLegible}
+${numeroOc ? `Orden de compra: ${numeroOc}\n` : ''}${descripcion ? `Descripción: ${descripcion}\n` : ''}Fecha de pago: ${fechaLegible}
 Saldo pendiente: ${fmtMoney}
 
 Para compartir el soporte de pago, escríbanos a ${SOPORTE_EMAIL}. Para cualquier duda, comuníquese al ${SOPORTE_TEL}.

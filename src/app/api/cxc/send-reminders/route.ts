@@ -4,35 +4,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { hasValidCronSecret, requireStaff } from '@/lib/auth/guard';
 import { getEmailService } from '@/lib/email/emailService';
+import { correosDelCliente, facturasPorCobrar, type VentaRow } from '@/lib/cxc/agrupar-facturas';
 
 type ReminderTipo = 'previo_5d' | 'vencimiento' | 'vencida_8d';
-
-interface VentaRow {
-  id: string;
-  cliente_id: string | null;
-  numero_factura: string | null;
-  fecha_cobro_estimada: string | null;
-  total_con_iva: number;
-  valor_pagado: number | null;
-  estado_pago: string;
-  nota_credito: boolean | null;
-  line_of_business: string | null;
-  numero_oc: string | null;
-  cliente: { business_name?: string; billing_email?: string | null; contact_email?: string | null } | null;
-  proyecto: { name?: string } | null;
-}
-
-interface FacturaGrupo {
-  key: string;
-  ventaIds: string[];
-  numeroFactura: string;
-  fechaCobro: string;
-  cliente: VentaRow['cliente'];
-  saldo: number;
-  proyectoNombre?: string;
-  descripcion?: string;
-  numeroOc?: string;
-}
 
 // Fecha "hoy" en zona horaria de Colombia (UTC-5), como YYYY-MM-DD.
 function hoyBogota(): string {
@@ -50,13 +24,6 @@ function diasHasta(fechaCobro: string, hoy: string): number {
 // Días transcurridos entre dos fechas YYYY-MM-DD (a - b).
 function diasEntre(a: string, b: string): number {
   return Math.round((new Date(a + 'T12:00:00Z').getTime() - new Date(b + 'T12:00:00Z').getTime()) / (1000 * 60 * 60 * 24));
-}
-
-// Une valores distintos y no vacíos con ", " (para descripción/OC cuando la
-// factura está dividida en varios ítems con datos distintos).
-function unirDistintos(valores: (string | null | undefined)[]): string | undefined {
-  const set = Array.from(new Set(valores.filter((v): v is string => !!v && v.trim() !== '')));
-  return set.length > 0 ? set.join(', ') : undefined;
 }
 
 // El job corre SOLO los lunes (ver vercel.json). Cada corrida revisa todas
@@ -95,33 +62,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   return handle(request);
 }
 
-// Agrupa filas de ventas que en realidad son UNA sola factura para el
-// cliente, dividida internamente por centro de costo o producto. Se agrupan
-// por (cliente, número de factura); las filas sin número de factura quedan
-// como su propio grupo (no hay con qué agruparlas).
-function agruparPorFactura(rows: VentaRow[]): FacturaGrupo[] {
-  const grupos = new Map<string, VentaRow[]>();
-  for (const row of rows) {
-    const numero = row.numero_factura?.trim();
-    const key = numero ? `${row.cliente_id ?? 'sin-cliente'}::${numero}` : `venta::${row.id}`;
-    const arr = grupos.get(key);
-    if (arr) arr.push(row);
-    else grupos.set(key, [row]);
-  }
-
-  return Array.from(grupos.entries()).map(([key, rows]) => ({
-    key,
-    ventaIds: rows.map(r => r.id),
-    numeroFactura: rows[0].numero_factura || 'N/A',
-    fechaCobro: rows[0].fecha_cobro_estimada as string,
-    cliente: rows[0].cliente,
-    saldo: rows.reduce((acc, r) => acc + (Number(r.total_con_iva) || 0) - (Number(r.valor_pagado) || 0), 0),
-    proyectoNombre: unirDistintos(rows.map(r => r.proyecto?.name)),
-    descripcion: unirDistintos(rows.map(r => r.line_of_business)),
-    numeroOc: unirDistintos(rows.map(r => r.numero_oc)),
-  }));
-}
-
 async function handle(request: NextRequest): Promise<NextResponse> {
   try {
     if (!(await isAuthorized(request))) {
@@ -141,10 +81,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
     const { data: ventas, error } = await admin
       .from('ventas')
       .select(`
-        id, cliente_id, numero_factura, fecha_cobro_estimada, total_con_iva, valor_pagado, estado_pago, nota_credito,
-        line_of_business, numero_oc,
-        cliente:providers(business_name, billing_email, contact_email),
-        proyecto:projects(name)
+        id, cliente_id, numero_factura, fecha_cobro_estimada, valor_venta_neto, total_con_iva, valor_pagado,
+        estado_pago, nota_credito, descripcion_factura, numero_oc,
+        cliente:providers(business_name, billing_email, contact_email)
       `)
       .neq('estado_pago', 'pagado')
       .not('fecha_cobro_estimada', 'is', null);
@@ -154,8 +93,8 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'Error consultando cuentas por cobrar' }, { status: 500 });
     }
 
-    const rows = ((ventas ?? []) as unknown as VentaRow[]).filter(r => r.nota_credito !== true && !!r.fecha_cobro_estimada);
-    const grupos = agruparPorFactura(rows);
+    // Excluye notas crédito, facturas anuladas ($1) y las que no tienen saldo.
+    const grupos = facturasPorCobrar((ventas ?? []) as unknown as VentaRow[]);
 
     const resumen = {
       checked: 0, // facturas (agrupadas) revisadas
@@ -202,18 +141,16 @@ async function handle(request: NextRequest): Promise<NextResponse> {
         if (existing) { resumen.yaEnviado++; continue; }
       }
 
-      const realEmail = grupo.cliente?.billing_email || grupo.cliente?.contact_email || null;
-      const destinatario = testMode ? testEmail : realEmail;
-
-      if (!destinatario) { resumen.sinEmail++; continue; }
+      const destinatarios = testMode ? [testEmail] : correosDelCliente(grupo.cliente);
+      if (destinatarios.length === 0) { resumen.sinEmail++; continue; }
+      const destinatario = destinatarios.join(', '); // para el registro de seguimiento
 
       try {
         // Un solo correo por factura, con el saldo total sumado de todos sus ítems.
         await getEmailService().sendCxcPaymentReminder({
-          recipientEmail: destinatario,
+          recipientEmail: destinatarios,
           recipientName: grupo.cliente?.business_name || 'Cliente',
           invoiceNumber: grupo.numeroFactura,
-          projectName: grupo.proyectoNombre,
           descripcion: grupo.descripcion,
           numeroOc: grupo.numeroOc,
           saldo: grupo.saldo,
