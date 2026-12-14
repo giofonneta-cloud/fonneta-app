@@ -166,6 +166,7 @@ export function CXCList({ period, selectedProjects, selectedCostCenters, selecte
 
     const handleSendReminders = async () => {
         if (sendingReminders) return;
+        if (!window.confirm('Se enviarán ahora los correos de cobro directamente a los clientes. ¿Continuar?')) return;
         setSendingReminders(true);
         try {
             const r = await cxcReminderService.runNow();

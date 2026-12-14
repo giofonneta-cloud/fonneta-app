@@ -57,6 +57,20 @@ describe('facturasPorCobrar', () => {
     expect(sinTexto.descripcion).toBeUndefined();
   });
 
+  it('no cobra un saldo que corresponde a retenciones', () => {
+    // 7.100.000 neto: retefuente 11% + ICA 9,66 por mil = 849.586 sin pagar
+    const rows = [venta({ valor_venta_neto: 7100000, total_con_iva: 8449000, valor_pagado: 7599414 })];
+
+    expect(facturasPorCobrar(rows)).toEqual([]);
+  });
+
+  it('sí cobra un abono parcial mayor a las retenciones y una factura sin abonos', () => {
+    const abonada = venta({ id: 'a', numero_factura: '30', valor_venta_neto: 10000000, total_con_iva: 11900000, valor_pagado: 6000000 });
+    const sinAbono = venta({ id: 'b', numero_factura: '31', valor_venta_neto: 10000000, total_con_iva: 11900000 });
+
+    expect(facturasPorCobrar([abonada, sinAbono]).map((g) => g.saldo)).toEqual([5900000, 11900000]);
+  });
+
   it('excluye notas crédito y facturas sin saldo pendiente', () => {
     const rows = [
       venta({ id: 'nc', numero_factura: '20', nota_credito: true }),

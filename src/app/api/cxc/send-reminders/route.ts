@@ -68,9 +68,9 @@ async function handle(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    // Modo prueba (por defecto ACTIVO): envía todo a un solo correo de prueba,
-    // con copia a administrativo@fonneta.com para verificación del equipo.
-    const testMode = process.env.CXC_REMINDERS_TEST_MODE !== 'false';
+    // En producción los recordatorios van a los clientes; CXC_REMINDERS_TEST_MODE=true los
+    // devuelve a modo prueba. Fuera de producción (local, previews) siempre es modo prueba.
+    const testMode = process.env.VERCEL_ENV !== 'production' || process.env.CXC_REMINDERS_TEST_MODE === 'true';
     const testEmail = process.env.CXC_REMINDERS_TEST_EMAIL || 'giofonneta@gmail.com';
     const testCc = 'administrativo@fonneta.com';
 

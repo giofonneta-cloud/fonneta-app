@@ -771,17 +771,24 @@ Cel: +57 311 2487439`;
     const fechaLegible = d && m && y ? `${d}/${m}/${y}` : fechaCobro;
     const plural = (n: number) => (Math.abs(n) === 1 ? 'día' : 'días');
 
+    // Resaltado ámbar: destaca fecha y días sin usar el rojo alarmante.
+    const resaltar = (texto: string) =>
+      `<strong style="background-color: #fef3c7; color: #92400e; padding: 1px 6px; border-radius: 4px;">${texto}</strong>`;
+    const dias = Math.abs(diasRelativos);
+    const diasTexto = `${dias} ${plural(dias)}`;
+    // El día del vencimiento no hay días que contar.
+    const etiquetaDias = diasRelativos < 0 ? 'Días de mora' : diasRelativos > 0 ? 'Días para el pago' : null;
+
     let intro: string;
     const subject = `Recordatorio de su factura ${invoiceNumber} - Fonneta Comunicaciones`;
     if (tipo === 'previo_5d') {
-      intro = `Le recordamos de manera cordial que la siguiente factura tiene fecha de pago el <strong>${fechaLegible}</strong> (en ${diasRelativos} ${plural(diasRelativos)}). Agradecemos tener presente esta fecha para su oportuno pago.`;
+      intro = `Le recordamos de manera cordial que la siguiente factura tiene fecha de pago el ${resaltar(fechaLegible)} (en ${resaltar(diasTexto)}). Agradecemos tener presente esta fecha para su oportuno pago.`;
     } else if (tipo === 'vencimiento') {
       intro = diasRelativos === 0
-        ? `Le recordamos amablemente que la siguiente factura tiene como fecha de pago el día de hoy, <strong>${fechaLegible}</strong>. Agradecemos gestionar su pago a la mayor brevedad.`
-        : `Le recordamos amablemente que la siguiente factura venció el <strong>${fechaLegible}</strong>, hace ${Math.abs(diasRelativos)} ${plural(diasRelativos)}. Agradecemos gestionar su pago a la mayor brevedad.`;
+        ? `Le recordamos amablemente que la siguiente factura tiene como fecha de pago el día de hoy, ${resaltar(fechaLegible)}. Agradecemos gestionar su pago a la mayor brevedad.`
+        : `Le recordamos amablemente que la siguiente factura venció el ${resaltar(fechaLegible)}, hace ${resaltar(diasTexto)}. Agradecemos gestionar su pago a la mayor brevedad.`;
     } else {
-      const diasVencida = Math.abs(diasRelativos);
-      intro = `Nos permitimos recordarle de manera respetuosa que la siguiente factura se encuentra pendiente de pago desde hace ${diasVencida} ${plural(diasVencida)} (fecha de pago: <strong>${fechaLegible}</strong>). Si ya realizó el pago, le agradecemos hacer caso omiso a este mensaje.`;
+      intro = `Nos permitimos recordarle de manera respetuosa que la siguiente factura se encuentra pendiente de pago desde hace ${resaltar(diasTexto)} (fecha de pago: ${resaltar(fechaLegible)}). Si ya realizó el pago, le agradecemos hacer caso omiso a este mensaje.`;
     }
 
     // Encabezado con color corporativo fijo (evita el rojo alarmante que los
@@ -798,7 +805,8 @@ Cel: +57 311 2487439`;
           <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Factura: <strong>${invoiceNumber}</strong></p>
           ${numeroOc ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Orden de compra: <strong>${numeroOc}</strong></p>` : ''}
           ${descripcion ? `<p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Descripción: <strong>${escapeHtml(descripcion)}</strong></p>` : ''}
-          <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">Fecha de pago: <strong>${fechaLegible}</strong></p>
+          <p style="margin: 0 0 8px 0; font-size: 15px; color: #374151;">Fecha de pago: ${resaltar(fechaLegible)}</p>
+          ${etiquetaDias ? `<p style="margin: 0 0 8px 0; font-size: 15px; color: #374151;">${etiquetaDias}: ${resaltar(diasTexto)}</p>` : ''}
           <p style="margin: 0; font-size: 16px; font-weight: bold; color: ${headingColor};">Saldo pendiente: ${fmtMoney}</p>
         </div>
 
@@ -827,7 +835,7 @@ ${introText}
 
 Factura: ${invoiceNumber}
 ${numeroOc ? `Orden de compra: ${numeroOc}\n` : ''}${descripcion ? `Descripción: ${descripcion}\n` : ''}Fecha de pago: ${fechaLegible}
-Saldo pendiente: ${fmtMoney}
+${etiquetaDias ? `${etiquetaDias}: ${diasTexto}\n` : ''}Saldo pendiente: ${fmtMoney}
 
 Para compartir el soporte de pago, escríbanos a ${SOPORTE_EMAIL}. Para cualquier duda, comuníquese al ${SOPORTE_TEL}.
 Este es un correo automático, por favor no responda a este mensaje.
